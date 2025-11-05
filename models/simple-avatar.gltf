@@ -1,0 +1,10 @@
+# Avatar Model (placeholder)
+primitive: box
+width: 0.5
+height: 1.7
+depth: 0.3
+color: #4CC3D9
+
+# Material properties
+metalness: 0.2
+roughness: 0.8

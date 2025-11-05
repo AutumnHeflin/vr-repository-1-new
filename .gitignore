@@ -1,0 +1,16 @@
+# Service account credentials
+vr1data-1ca73c463136.json
+
+# Node modules
+node_modules/
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db

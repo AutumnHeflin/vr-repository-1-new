@@ -1,0 +1,236 @@
+AFRAME.registerComponent('aperture-system', {
+    schema: {
+        eyeHeight: { type: 'number', default: 1.6 },
+        shoulderWidth: { type: 'number', default: 0.9144 },
+        position: { type: 'vec3', default: {x: 0, y: 0, z: -6.096} },
+        widthPercentage: { type: 'number', default: 100 },
+        moveSpeed: { type: 'number', default: 1.34 },
+        debug: { type: 'boolean', default: true }
+    },
+
+    init: function() {
+        this.isVR = false;
+        this.isMoving = false;
+        this.setupAperture();
+        this.bindMethods();
+        this.setupEventListeners();
+        if (this.data.debug) {
+            console.log('Aperture system initialized');
+        }
+    },
+
+    bindMethods: function() {
+        this.onEnterVR = this.onEnterVR.bind(this);
+        this.onExitVR = this.onExitVR.bind(this);
+        this.processJudgment = this.processJudgment.bind(this);
+        this.tick = AFRAME.utils.throttleTick(this.tick, 16, this);
+    },
+
+    setupEventListeners: function() {
+        this.el.sceneEl.addEventListener('enter-vr', this.onEnterVR);
+        this.el.sceneEl.addEventListener('exit-vr', this.onExitVR);
+    },
+
+    onEnterVR: function() {
+        this.isVR = true;
+        this.measureShoulderWidth();
+    },
+
+    onExitVR: function() {
+        this.isVR = false;
+        this.data.shoulderWidth = 0.9144; // Reset to desktop default (3ft)
+        this.updateApertureWidth();
+    },
+
+    measureShoulderWidth: function() {
+        if (this.isVR) {
+            const leftHand = document.querySelector('#leftHand');
+            const rightHand = document.querySelector('#rightHand');
+            
+            if (leftHand && rightHand) {
+                const leftPos = leftHand.object3D.position;
+                const rightPos = rightHand.object3D.position;
+                this.data.shoulderWidth = Math.abs(rightPos.x - leftPos.x);
+                this.updateApertureWidth();
+            }
+        }
+    },
+
+    setupAperture: function() {
+        // Create doorway frame
+        const aperture = document.createElement('a-entity');
+        aperture.setAttribute('id', 'current-aperture');
+
+        // Left wall
+        const leftWall = document.createElement('a-box');
+        leftWall.setAttribute('color', '#808080');
+        leftWall.setAttribute('height', '3');
+        leftWall.setAttribute('width', '10');
+        leftWall.setAttribute('depth', '0.2');
+        leftWall.setAttribute('static-body', '');
+
+        // Right wall
+        const rightWall = document.createElement('a-box');
+        rightWall.setAttribute('color', '#808080');
+        rightWall.setAttribute('height', '3');
+        rightWall.setAttribute('width', '10');
+        rightWall.setAttribute('depth', '0.2');
+        rightWall.setAttribute('static-body', '');
+
+        // Top wall
+        const topWall = document.createElement('a-box');
+        topWall.setAttribute('color', '#808080');
+        topWall.setAttribute('height', '1');
+        topWall.setAttribute('depth', '0.2');
+        topWall.setAttribute('static-body', '');
+
+        // Left post (inner edge of wall)
+        const leftPost = document.createElement('a-box');
+        leftPost.setAttribute('color', '#606060');
+        leftPost.setAttribute('height', '3');
+        leftPost.setAttribute('width', '0.2');
+        leftPost.setAttribute('depth', '0.3');
+        leftPost.setAttribute('static-body', '');
+
+        // Right post (inner edge of wall)
+        const rightPost = document.createElement('a-box');
+        rightPost.setAttribute('color', '#606060');
+        rightPost.setAttribute('height', '3');
+        rightPost.setAttribute('width', '0.2');
+        rightPost.setAttribute('depth', '0.3');
+        rightPost.setAttribute('static-body', '');
+
+        // Top beam
+        const topBeam = document.createElement('a-box');
+        topBeam.setAttribute('color', '#606060');
+        topBeam.setAttribute('height', '0.2');
+        topBeam.setAttribute('depth', '0.3');
+        topBeam.setAttribute('static-body', '');
+
+        aperture.appendChild(leftWall);
+        aperture.appendChild(rightWall);
+        aperture.appendChild(topWall);
+        aperture.appendChild(leftPost);
+        aperture.appendChild(rightPost);
+        aperture.appendChild(topBeam);
+
+        this.aperture = aperture;
+        this.leftWall = leftWall;
+        this.rightWall = rightWall;
+        this.topWall = topWall;
+        this.leftPost = leftPost;
+        this.rightPost = rightPost;
+        this.topBeam = topBeam;
+
+        this.updateApertureWidth();
+        this.el.appendChild(aperture);
+        
+        // Log to verify creation
+        console.log('Aperture created:', {
+            position: this.data.position,
+            width: this.data.shoulderWidth,
+            isVisible: aperture.getAttribute('visible')
+        });
+    },
+
+    updateApertureWidth: function() {
+        const width = (this.data.widthPercentage / 100) * this.data.shoulderWidth;
+        
+        // Position the walls and posts
+        this.leftPost.setAttribute('position', {
+            x: -width/2 - 0.1,
+            y: 1.5,
+            z: 0
+        });
+        
+        this.rightPost.setAttribute('position', {
+            x: width/2 + 0.1,
+            y: 1.5,
+            z: 0
+        });
+
+        // Position walls
+        this.leftWall.setAttribute('position', {
+            x: -width/2 - 5.1, // 5m wall extending left from the post
+            y: 1.5,
+            z: 0
+        });
+
+        this.rightWall.setAttribute('position', {
+            x: width/2 + 5.1, // 5m wall extending right from the post
+            y: 1.5,
+            z: 0
+        });
+        
+        // Update top beam and wall
+        this.topBeam.setAttribute('width', width + 0.4); // Add post widths
+        this.topBeam.setAttribute('position', {
+            x: 0,
+            y: 3,
+            z: 0
+        });
+
+        this.topWall.setAttribute('width', width + 20.4); // Full width including walls
+        this.topWall.setAttribute('position', {
+            x: 0,
+            y: 3.5,
+            z: 0
+        });
+
+        // Set aperture position
+        this.aperture.setAttribute('position', this.data.position);
+    },
+
+    tick: function(time, timeDelta) {
+        if (this.isMoving) {
+            const currentPos = this.aperture.getAttribute('position');
+            const moveAmount = (this.data.moveSpeed * timeDelta) / 1000;
+            
+            currentPos.z += moveAmount;
+            this.aperture.setAttribute('position', currentPos);
+
+            // If aperture has passed the player, reset for next trial
+            if (currentPos.z > 2) {
+                this.isMoving = false;
+                // Reset position and generate new width
+                this.data.position = {x: 0, y: 0, z: -6.096};
+                this.data.widthPercentage = Math.floor(Math.random() * (150 - 50 + 1)) + 50;
+                this.updateApertureWidth();
+                // Show judgment UI
+                document.querySelector('#judgment-ui').setAttribute('visible', true);
+            }
+        }
+    },
+
+    processJudgment: function(isPassable) {
+        if (!this.isMoving) {
+            const currentWidth = (this.data.widthPercentage / 100) * this.data.shoulderWidth;
+            document.querySelector('#judgment-ui').setAttribute('visible', false);
+
+            if (this.data.debug) {
+                console.log('Judgment:', {
+                    shoulderWidth: this.data.shoulderWidth,
+                    apertureWidth: currentWidth,
+                    widthPercentage: this.data.widthPercentage,
+                    judgedPassable: isPassable
+                });
+            }
+
+            this.isMoving = true;
+        }
+    },
+
+    remove: function() {
+        if (this.el.sceneEl) {
+            this.el.sceneEl.removeEventListener('enter-vr', this.onEnterVR);
+            this.el.sceneEl.removeEventListener('exit-vr', this.onExitVR);
+        }
+    }
+});
+},
+
+    remove: function() {
+        this.el.sceneEl.removeEventListener('enter-vr', this.onEnterVR);
+        this.el.sceneEl.removeEventListener('exit-vr', this.onExitVR);
+    }
+});
